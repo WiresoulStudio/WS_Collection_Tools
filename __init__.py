@@ -55,6 +55,14 @@ class WscConvertToInstance(bpy.types.Operator):
         default="Instencer"
         )                                                          #type: ignore
 
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def draw(self, context):
+        layout: bpy.types.UILayout = self.layout                   #type: ignore
+        layout.prop(self, "collName")
+
+
     def execute(self, context):
         
         newColl = bpy.data.collections.new(self.collName)
