@@ -1,24 +1,18 @@
 """
-Author: Vit Prochazka (2.2024)
+Author: Wiresoul (7.2026)
 """
 
 bl_info = {
     "name": "WS Collection tools",
     "author": "Wiresoul",
-    "version": (2, 0),
-    "blender": (5, 0, 1),
+    "version": (3, 0),
+    "blender": (5, 2, 0),
     "location": "View3D > Properties > WS Tools",
     "description": "Macros for collection handling",
     "category": "Scene",
 }
 
-#pylint: disable=wrong-import-position
-#pylint: disable=no-name-in-module
-#pylint: disable=assignment-from-no-return
-import inspect
-import sys
-import bpy
-
+import bpy                                                         #type: ignore
 
 class WscIsolateCollection(bpy.types.Operator):
     """Isolate collection in viewport"""
@@ -28,20 +22,20 @@ class WscIsolateCollection(bpy.types.Operator):
 
     def execute(self, context):
 
-        # save current state of selection
-        activeOb = context.object
-        currSelection = context.selected_editable_objects
-        activeColl = activeOb.users_collection[0]
-
-        # switch to a local view
         if context.area.type != "VIEW_3D":
             return {"FINISHED"}
+
+        activeColls = set()
+        currSelection: list[bpy.types.Object] = context.selected_editable_objects #type: ignore
+        for ob in currSelection: 
+            activeColls.update(ob.users_collection)
 
         if context.space_data.local_view:
             bpy.ops.view3d.localview()
 
-        for ob in activeColl.objects:
-            ob.select_set(True)
+        for coll in activeColls:
+            for ob in coll.objects:
+                ob.select_set(True)
         bpy.ops.view3d.localview(frame_selected=False)
         bpy.ops.object.select_all(action='DESELECT')
 
@@ -50,6 +44,36 @@ class WscIsolateCollection(bpy.types.Operator):
 
         return {"FINISHED"}
 
+class WscConvertToInstance(bpy.types.Operator):
+    """Convert selected objects to collection instance"""
+    bl_idname = "wsc.to_instance"
+    bl_label = "To Instance"
+    bl_options = {'REGISTER'}
+
+    collName: bpy.props.StringProperty(
+        name="Name",
+        default="Instencer"
+        )                                                          #type: ignore
+
+    def execute(self, context):
+        
+        newColl = bpy.data.collections.new(self.collName)
+
+        selObs: list[bpy.types.Object] = context.selected_objects  #type: ignore
+        for ob in selObs:
+            oldColls = []
+            oldColls.extend(ob.users_collection)
+            newColl.objects.link(ob)
+            for coll in oldColls:
+                coll.objects.unlink(ob)
+
+        empty = bpy.data.objects.new(self.collName, None)
+        context.collection.objects.link(empty)
+        empty.instance_collection = newColl
+        empty.instance_type = "COLLECTION"
+        empty.select_set(True)
+
+        return {"FINISHED"}
 
 class WscEditInstance(bpy.types.Operator):
     """Edit Collection Instance"""
@@ -106,7 +130,6 @@ class WscEditInstance(bpy.types.Operator):
 
         return {'FINISHED'}
 
-
 class WscCleanup(bpy.types.Operator):
     """Remove editing scenes"""
     bl_idname = "wsc.cleanup"
@@ -139,8 +162,6 @@ class WscCleanup(bpy.types.Operator):
 
         return {"FINISHED"}
 
-
-#pylint: disable=invalid-name
 class WSP_PT_CollPanel(bpy.types.Panel):
     """Creates panel for the Collection tools"""
     bl_space_type = 'VIEW_3D'
@@ -150,38 +171,28 @@ class WSP_PT_CollPanel(bpy.types.Panel):
     bl_options = {'DEFAULT_CLOSED'}
 
     def draw(self, context):
-        layout = self.layout
+        layout: bpy.types.UILayout = self.layout                   #type: ignore
         layout.operator(operator=WscIsolateCollection.bl_idname)
+        layout.operator(operator=WscConvertToInstance.bl_idname)
         layout.operator(operator=WscEditInstance.bl_idname)
         layout.operator(operator=WscCleanup.bl_idname)
-################################################################################
-#
-#   ADDON REGISTRATION
-#
-
-def get_addon_classes():
-    """Gather all classes in this file"""
-    this_module = sys.modules[__name__]
-    classes = []
-    for _, obj in inspect.getmembers(this_module):
-        if inspect.isclass(obj):
-            classes.append(obj)
-    # sort by line number in source file
-    classes.sort(key=lambda cls: inspect.getsourcelines(cls)[1])
-    return classes
 
 def register():
     """Register calsses to Blender"""
-
-    for cls in get_addon_classes():
-        bpy.utils.register_class(cls)
+    #pylint: disable=assignment-from-no-return
+    bpy.utils.register_class(WscIsolateCollection)
+    bpy.utils.register_class(WscConvertToInstance)
+    bpy.utils.register_class(WscEditInstance)
+    bpy.utils.register_class(WscCleanup)
+    bpy.utils.register_class(WSP_PT_CollPanel)
 
 def unregister():
     """Unregister calsses from Blender"""
-
-    for cls in reversed(list(get_addon_classes())):
-        bpy.utils.unregister_class(cls)
-
+    bpy.utils.register_class(WSP_PT_CollPanel)
+    bpy.utils.register_class(WscCleanup)
+    bpy.utils.register_class(WscEditInstance)
+    bpy.utils.register_class(WscConvertToInstance)
+    bpy.utils.register_class(WscIsolateCollection)
 
 if __name__ == "__main__":
     register()
