@@ -47,7 +47,7 @@ class WscIsolateCollection(bpy.types.Operator):
 class WscConvertToInstance(bpy.types.Operator):
     """Convert selected objects to collection instance"""
     bl_idname = "wsc.to_instance"
-    bl_label = "To Instance"
+    bl_label = "Convert To Instance"
     bl_options = {'REGISTER'}
 
     collName: bpy.props.StringProperty(
@@ -79,7 +79,54 @@ class WscConvertToInstance(bpy.types.Operator):
         context.collection.objects.link(empty)
         empty.instance_collection = newColl
         empty.instance_type = "COLLECTION"
+        empty.empty_display_size = 0.01
         empty.select_set(True)
+
+        return {"FINISHED"}
+
+class WscAddToInstance(bpy.types.Operator):
+    """Ass selected objects to active collection instance"""
+    bl_idname = "wsc.add_to_instance"
+    bl_label = "Add To Instance"
+    bl_options = {'REGISTER'}
+
+    @classmethod
+    def poll(cls, context):
+
+        selObs: list[bpy.types.Object] = context.selected_objects  #type: ignore
+        if len(selObs) < 2:
+            return False
+
+        obj = context.active_object
+        if not obj:
+            return False
+
+        col = obj.instance_collection
+        if not col:
+            return False
+
+        return True
+
+    def execute(self, context):
+
+        activeOb: bpy.types.Object = context.active_object        # type: ignore
+        activeColl: bpy.types.Collection = activeOb.instance_collection # type: ignore
+        activeTransform = activeOb.matrix_world.copy()
+        activeOb.select_set(False)
+        selObs: list[bpy.types.Object] = context.selected_objects  #type: ignore
+
+        for ob in selObs:
+            oldColls = []
+            oldColls.extend(ob.users_collection)
+
+            #transform to new space
+            currTransform = ob.matrix_world.copy()
+            neededTransform = activeTransform.inverted() @ currTransform
+            ob.matrix_world = neededTransform
+
+            activeColl.objects.link(ob)
+            for coll in oldColls:
+                coll.objects.unlink(ob)
 
         return {"FINISHED"}
 
@@ -121,7 +168,7 @@ class WscEditInstance(bpy.types.Operator):
                 return {'CANCELLED'}
 
 
-        edit_scene_name = f"WS Edit {col.name}"
+        edit_scene_name = f"{col.name} Edit"
 
         if edit_scene_name not in bpy.data.scenes:
             bpy.data.scenes.new(edit_scene_name)
@@ -182,6 +229,7 @@ class WSP_PT_CollPanel(bpy.types.Panel):
         layout: bpy.types.UILayout = self.layout                   #type: ignore
         layout.operator(operator=WscIsolateCollection.bl_idname)
         layout.operator(operator=WscConvertToInstance.bl_idname)
+        layout.operator(operator=WscAddToInstance.bl_idname)
         layout.operator(operator=WscEditInstance.bl_idname)
         layout.operator(operator=WscCleanup.bl_idname)
 
@@ -190,17 +238,19 @@ def register():
     #pylint: disable=assignment-from-no-return
     bpy.utils.register_class(WscIsolateCollection)
     bpy.utils.register_class(WscConvertToInstance)
+    bpy.utils.register_class(WscAddToInstance)
     bpy.utils.register_class(WscEditInstance)
     bpy.utils.register_class(WscCleanup)
     bpy.utils.register_class(WSP_PT_CollPanel)
 
 def unregister():
     """Unregister calsses from Blender"""
-    bpy.utils.register_class(WSP_PT_CollPanel)
-    bpy.utils.register_class(WscCleanup)
-    bpy.utils.register_class(WscEditInstance)
-    bpy.utils.register_class(WscConvertToInstance)
-    bpy.utils.register_class(WscIsolateCollection)
+    bpy.utils.unregister_class(WSP_PT_CollPanel)
+    bpy.utils.unregister_class(WscCleanup)
+    bpy.utils.unregister_class(WscEditInstance)
+    bpy.utils.unregister_class(WscAddToInstance)
+    bpy.utils.unregister_class(WscConvertToInstance)
+    bpy.utils.unregister_class(WscIsolateCollection)
 
 if __name__ == "__main__":
     register()
