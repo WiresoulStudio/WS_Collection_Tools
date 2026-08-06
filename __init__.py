@@ -5,7 +5,7 @@ Author: Wiresoul (7.2026)
 bl_info = {
     "name": "WS Collection tools",
     "author": "Wiresoul",
-    "version": (3, 0),
+    "version": (3, 2),
     "blender": (5, 2, 0),
     "location": "View3D > Properties > WS Tools",
     "description": "Macros for collection handling",
@@ -55,22 +55,46 @@ class WscConvertToInstance(bpy.types.Operator):
         default="Instencer"
         )                                                          #type: ignore
 
+    origin_mode: bpy.props.EnumProperty(
+        name="Origin",
+        description="Choose origin for the instance",
+        items=[
+            ('WORLD', "World Origin", "Use world origin"),
+            ('ACTIVE', "Active Object", "Use active object's origin"),
+            ('CURSOR', "3D Cursor", "Use 3D cursor position"),
+        ],
+        default='WORLD'
+    )                                                              #type: ignore
+
     def invoke(self, context, event):
         return context.window_manager.invoke_props_dialog(self)
 
     def draw(self, context):
         layout: bpy.types.UILayout = self.layout                   #type: ignore
         layout.prop(self, "collName")
+        layout.prop(self, "origin_mode")
 
 
     def execute(self, context):
         
         newColl = bpy.data.collections.new(self.collName)
 
+        refTransform = None
+        if self.origin_mode == "ACTIVE" and context.active_object:
+            refTransform = context.active_object.matrix_world.copy()
+        elif self.origin_mode == "CURSOR":
+            refTransform = context.scene.cursor.matrix.copy()
+
         selObs: list[bpy.types.Object] = context.selected_objects  #type: ignore
         for ob in selObs:
             oldColls = []
             oldColls.extend(ob.users_collection)
+
+            if refTransform:
+                currTransform = ob.matrix_world.copy()
+                neededTransform = refTransform.inverted() @ currTransform
+                ob.matrix_world = neededTransform
+
             newColl.objects.link(ob)
             for coll in oldColls:
                 coll.objects.unlink(ob)
@@ -81,6 +105,9 @@ class WscConvertToInstance(bpy.types.Operator):
         empty.instance_type = "COLLECTION"
         empty.empty_display_size = 0.01
         empty.select_set(True)
+
+        if refTransform:
+            empty.matrix_world = refTransform
 
         return {"FINISHED"}
 
@@ -227,11 +254,11 @@ class WSP_PT_CollPanel(bpy.types.Panel):
 
     def draw(self, context):
         layout: bpy.types.UILayout = self.layout                   #type: ignore
-        layout.operator(operator=WscIsolateCollection.bl_idname)
-        layout.operator(operator=WscConvertToInstance.bl_idname)
-        layout.operator(operator=WscAddToInstance.bl_idname)
-        layout.operator(operator=WscEditInstance.bl_idname)
-        layout.operator(operator=WscCleanup.bl_idname)
+        layout.operator(operator=WscIsolateCollection.bl_idname, icon="HIDE_OFF")
+        layout.operator(operator=WscConvertToInstance.bl_idname, icon="EXPORT")
+        layout.operator(operator=WscAddToInstance.bl_idname, icon="ADD")
+        layout.operator(operator=WscEditInstance.bl_idname, icon="MODIFIER")
+        layout.operator(operator=WscCleanup.bl_idname, icon="TRASH")
 
 def register():
     """Register calsses to Blender"""
