@@ -173,11 +173,6 @@ class WscEditInstance(bpy.types.Operator):
         if not col:
             return False
 
-        # Look for an existing edit window
-        for w in context.window_manager.windows:
-            if w.scene.get("ws_editing") == col.name:
-                return False
-
         return True
 
 
@@ -190,21 +185,21 @@ class WscEditInstance(bpy.types.Operator):
         if not col:
             return {'CANCELLED'}
 
-        for w in context.window_manager.windows:
-            if w.scene.get("ws_editing") == col.name:
-                return {'CANCELLED'}
-
-
-        edit_scene_name = f"{col.name} Edit"
+        edit_scene_name = f"{col.name}_WSEdit"
 
         if edit_scene_name not in bpy.data.scenes:
             bpy.data.scenes.new(edit_scene_name)
 
         new_scene = bpy.data.scenes[edit_scene_name]
-        new_scene["ws_editing"] = col.name
 
-        bpy.ops.wm.window_new_main()
+        if len(context.window_manager.windows) < 2:
+            bpy.ops.wm.window_new_main()
         new_window = context.window_manager.windows[-1]  # reliable enough for main windows
+
+        for win in context.window_manager.windows:
+            if win.scene.name.endswith("_WSEdit"):
+                new_window = win
+                break
 
         new_window.scene = new_scene
         if col.name not in new_scene.collection.children:
@@ -221,26 +216,15 @@ class WscCleanup(bpy.types.Operator):
     def execute(self, context):
 
         wm = context.window_manager
-        windows_to_close = []
 
-        edit_scenes = []
+        opened_scenes = set()
+        for win in wm.windows:
+            opened_scenes.add(win.scene.name)
+
         for scn in bpy.data.scenes:
-            if scn.get("ws_editing"):
-                edit_scenes.append(scn)
-
-        for w in wm.windows:
-            if w.scene in edit_scenes:
-                windows_to_close.append(w)
-
-        for w in windows_to_close:
-            for area in w.screen.areas:
-                with bpy.context.temp_override(window=w, screen=w.screen, area=area):
-                    bpy.ops.wm.window_close()
-                    break
-
-
-        for scn in edit_scenes:
-            bpy.data.scenes.remove(scn)
+            if scn.name.endswith("_WSEdit"):
+                if scn.name not in opened_scenes:
+                    bpy.data.scenes.remove(scn)
 
         return {"FINISHED"}
 
