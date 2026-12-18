@@ -188,9 +188,16 @@ class WscEditInstance(bpy.types.Operator):
         edit_scene_name = f"{col.name}_WSEdit"
 
         if edit_scene_name not in bpy.data.scenes:
-            bpy.data.scenes.new(edit_scene_name)
+            original_scene = context.scene
 
-        new_scene = bpy.data.scenes[edit_scene_name]
+            bpy.ops.scene.new(type='EMPTY')
+
+            new_scene = context.window.scene
+            new_scene.name = edit_scene_name
+
+            context.window.scene = original_scene
+        else:
+            new_scene = bpy.data.scenes[edit_scene_name]
 
         if len(context.window_manager.windows) < 2:
             bpy.ops.wm.window_new_main()
